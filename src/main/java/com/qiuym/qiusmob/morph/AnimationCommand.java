@@ -102,8 +102,11 @@ public class AnimationCommand {
         ANIM_INDEX.clear();
         WORD_INDEX.clear();
 
-        Map<ResourceLocation, Resource> files = mc.getResourceManager()
-                .listResources("animations", p -> p.getPath().endsWith(".animation.json"));
+        Map<ResourceLocation, Resource> files = new HashMap<>();
+        files.putAll(mc.getResourceManager().listResources(
+                "animations", p -> p.getPath().endsWith(".animation.json")));
+        files.putAll(mc.getResourceManager().listResources(
+                "animation", p -> p.getPath().endsWith(".animation.json")));
 
         for (Map.Entry<ResourceLocation, Resource> e : files.entrySet()) {
             ResourceLocation loc = e.getKey();
@@ -636,14 +639,11 @@ public class AnimationCommand {
 
         dispatcher.register(Commands.literal("animation")
                 .then(Commands.literal("play")
-                        .then(Commands.argument("animation", StringArgumentType.greedyString())
+                        .then(Commands.argument("animation", StringArgumentType.word())
                                 .suggests(ANIM_SUGGESTIONS)
                                 .executes(ctx -> playAnim(ctx,
                                         StringArgumentType.getString(ctx, "animation"), null))
-                        )
-                        .then(Commands.argument("entity", EntityArgument.player())
-                                .then(Commands.argument("animation", StringArgumentType.greedyString())
-                                        .suggests(ANIM_SUGGESTIONS)
+                                .then(Commands.argument("entity", EntityArgument.player())
                                         .executes(ctx -> playAnim(ctx,
                                                 StringArgumentType.getString(ctx, "animation"),
                                                 EntityArgument.getPlayer(ctx, "entity")))

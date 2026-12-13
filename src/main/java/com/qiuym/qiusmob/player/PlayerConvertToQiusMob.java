@@ -17,6 +17,8 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameRules;
@@ -46,6 +48,13 @@ public class PlayerConvertToQiusMob {
     public enum SkirkPhase {
         DORMANT, AWAKENING, AWAKENED, JUDGMENT, ANNIHILATION
     }
+
+    private static final UUID HP_MOD_UUID = UUID.fromString("7f3a9c2e-1b4d-4e8a-9f6c-2d5b8e1a7c3f");
+    private static final UUID SPEED_MOD_UUID = UUID.fromString("c4e8b1a6-3f7d-4a2e-8b5c-9d1e6f4a2b7c");
+    private static final UUID ATK_MOD_UUID = UUID.fromString("e2b7d4f9-6a1c-4d8e-b3f5-8c9a2e7d1b4f");
+    private static final String HP_MOD_NAME = "qiusmob_transform_hp";
+    private static final String SPEED_MOD_NAME = "qiusmob_transform_speed";
+    private static final String ATK_MOD_NAME = "qiusmob_transform_atk";
 
     private static final Map<UUID, Boolean> transformedMap = new HashMap<>();
     private static final Map<UUID, TransformType> transformTypeMap = new HashMap<>();
@@ -131,6 +140,38 @@ public class PlayerConvertToQiusMob {
         setTransformed(player, !isTransformed(player), getTransformType(player));
     }
 
+    private static void applyModifiers(Player player, double healthBonus, double speedBonus, double attackBonus) {
+        AttributeInstance maxHealth = player.getAttribute(Attributes.MAX_HEALTH);
+        if (maxHealth != null) {
+            maxHealth.removeModifier(HP_MOD_UUID);
+            maxHealth.addTransientModifier(new AttributeModifier(
+                    HP_MOD_UUID, HP_MOD_NAME, healthBonus, AttributeModifier.Operation.ADDITION));
+        }
+        AttributeInstance speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
+        if (speed != null) {
+            speed.removeModifier(SPEED_MOD_UUID);
+            speed.addTransientModifier(new AttributeModifier(
+                    SPEED_MOD_UUID, SPEED_MOD_NAME, speedBonus, AttributeModifier.Operation.ADDITION));
+        }
+        AttributeInstance attack = player.getAttribute(Attributes.ATTACK_DAMAGE);
+        if (attack != null) {
+            attack.removeModifier(ATK_MOD_UUID);
+            if (attackBonus != 0) {
+                attack.addTransientModifier(new AttributeModifier(
+                        ATK_MOD_UUID, ATK_MOD_NAME, attackBonus, AttributeModifier.Operation.ADDITION));
+            }
+        }
+    }
+
+    private static void removeModifiers(Player player) {
+        AttributeInstance maxHealth = player.getAttribute(Attributes.MAX_HEALTH);
+        if (maxHealth != null) maxHealth.removeModifier(HP_MOD_UUID);
+        AttributeInstance speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
+        if (speed != null) speed.removeModifier(SPEED_MOD_UUID);
+        AttributeInstance attack = player.getAttribute(Attributes.ATTACK_DAMAGE);
+        if (attack != null) attack.removeModifier(ATK_MOD_UUID);
+    }
+
     private static void applyTransformation(Player player, TransformType type) {
         switch (type) {
             case DEATH -> applyDeathTransformation(player);
@@ -158,9 +199,8 @@ public class PlayerConvertToQiusMob {
         BossAI bossAI = new BossAI(player);
         bossAIMap.put(uuid, bossAI);
 
-        player.getAttributes().getInstance(Attributes.MAX_HEALTH).setBaseValue(1000.0D);
-        player.getAttributes().getInstance(Attributes.MOVEMENT_SPEED).setBaseValue(0.5D);
-        player.setHealth(1000.0f);
+        applyModifiers(player, 980.0D, 0.4D, 0.0D);
+        player.setHealth(player.getMaxHealth());
 
         if (level instanceof ServerLevel serverLevel) {
             GameRules.BooleanValue rule = serverLevel.getGameRules()
@@ -227,12 +267,8 @@ public class PlayerConvertToQiusMob {
         }
         bossEventMap.put(uuid, bossEvent);
 
-        player.getAttributes().getInstance(Attributes.MAX_HEALTH).setBaseValue(5000.0D);
-        player.getAttributes().getInstance(Attributes.MOVEMENT_SPEED).setBaseValue(0.3D);
-        player.getAttributes().getInstance(Attributes.ATTACK_DAMAGE).setBaseValue(99999.0D);
+        applyModifiers(player, 4980.0D, 0.2D, 99999.0D);
 
-        // 不直接 setHealth(5000)，改为从当前血量开始每 tick +50
-        // 初始化阶段为 DORMANT
         skirkPhaseMap.put(uuid, SkirkPhase.DORMANT);
         skirkTimerMap.put(uuid, 0);
         skirkAwakeningTickMap.put(uuid, 0);
@@ -306,9 +342,8 @@ public class PlayerConvertToQiusMob {
         player.setInvisible(false);
         player.setInvulnerable(false);
         player.setNoGravity(false);
-        player.getAttributes().getInstance(Attributes.MAX_HEALTH).setBaseValue(20.0D);
-        player.getAttributes().getInstance(Attributes.MOVEMENT_SPEED).setBaseValue(0.1D);
-        player.setHealth(20.0f);
+        removeModifiers(player);
+        player.setHealth(Math.min(player.getHealth(), player.getMaxHealth()));
 
         clearEffects(player);
         if (player instanceof ServerPlayer serverPlayer) restoreFlight(serverPlayer);
@@ -345,10 +380,8 @@ public class PlayerConvertToQiusMob {
         player.setInvisible(false);
         player.setInvulnerable(false);
         player.setNoGravity(false);
-        player.getAttributes().getInstance(Attributes.MAX_HEALTH).setBaseValue(20.0D);
-        player.getAttributes().getInstance(Attributes.MOVEMENT_SPEED).setBaseValue(0.1D);
-        player.getAttributes().getInstance(Attributes.ATTACK_DAMAGE).setBaseValue(1.0D);
-        player.setHealth(20.0f);
+        removeModifiers(player);
+        player.setHealth(Math.min(player.getHealth(), player.getMaxHealth()));
 
         clearEffects(player);
         if (player instanceof ServerPlayer serverPlayer) restoreFlight(serverPlayer);
@@ -400,8 +433,6 @@ public class PlayerConvertToQiusMob {
         }
         serverPlayer.onUpdateAbilities();
     }
-
-    // ========== 夺舍 ==========
 
     public static void executePossess(ServerPlayer player, UUID targetUUID) {
         if (!isTransformed(player)) {
@@ -552,8 +583,6 @@ public class PlayerConvertToQiusMob {
         }
     }
 
-    // ========== 技能（仅死亡君主） ==========
-
     private static void invokeBossAI(Player player, String methodName) {
         if (!isTransformed(player) || getTransformType(player) != TransformType.DEATH) return;
 
@@ -597,14 +626,11 @@ public class PlayerConvertToQiusMob {
         MinecraftForge.EVENT_BUS.register(new Handler());
     }
 
-    // ========== 丝柯克阶段机制 ==========
-
     private static void tickSkirkPhase(Player player, ServerLevel serverLevel) {
         UUID uuid = player.getUUID();
         SkirkPhase phase = skirkPhaseMap.getOrDefault(uuid, SkirkPhase.DORMANT);
         int timer = skirkTimerMap.getOrDefault(uuid, 0);
 
-        // DORMANT 阶段：每 tick +50 血，满血后切换到 AWAKENED
         if (phase == SkirkPhase.DORMANT) {
             float current = player.getHealth();
             float max = player.getMaxHealth();
@@ -618,7 +644,6 @@ public class PlayerConvertToQiusMob {
         }
 
         if (phase == SkirkPhase.AWAKENING) {
-            // 保留旧逻辑（如果以后想用）
             boolean started = skirkAwakeningStartedMap.getOrDefault(uuid, false);
             int awakeningTick = skirkAwakeningTickMap.getOrDefault(uuid, 0);
 
@@ -738,8 +763,6 @@ public class PlayerConvertToQiusMob {
                 SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.HOSTILE, 5.0f, 0.7f);
     }
 
-    // ========== Tick 处理器 ==========
-
     public static class Handler {
 
         @SubscribeEvent
@@ -752,7 +775,6 @@ public class PlayerConvertToQiusMob {
             UUID uuid = player.getUUID();
             SkirkPhase phase = skirkPhaseMap.getOrDefault(uuid, SkirkPhase.DORMANT);
 
-            // 只有 AWAKENING 阶段锁血
             if (phase == SkirkPhase.AWAKENING) {
                 event.setCanceled(true);
             }
